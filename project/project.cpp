@@ -1,312 +1,173 @@
-#include <algorithm>
 #include <cctype>
 #include <iostream>
-#include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
-// ============================================================================
-// Base Class: Mutation (Abstract)
-// Demonstrates encapsulation, inheritance interface, and polymorphism.
-// ============================================================================
+class DnaSequence {
+private:
+    std::string bases_;
+
+    static std::string normalize(const std::string& input) {
+        std::string result;
+        for (unsigned char character : input) {
+            if (!std::isspace(character)) {
+                result += static_cast<char>(std::toupper(character));
+            }
+        }
+        return result;
+    }
+
+public:
+    explicit DnaSequence(const std::string& input) : bases_(normalize(input)) {
+        if (bases_.empty()) {
+            throw std::invalid_argument("Sequence cannot be empty.");
+        }
+
+        for (char base : bases_) {
+            if (base != 'A' && base != 'C' && base != 'G' && base != 'T') {
+                throw std::invalid_argument("Use only A, C, G, and T.");
+            }
+        }
+    }
+
+    const std::string& getBases() const {
+        return bases_;
+    }
+
+    std::size_t length() const {
+        return bases_.length();
+    }
+};
+
 class Mutation {
 protected:
-    std::string geneName_;
-    std::string referenceSequence_;
-    std::string patientSequence_;
+    std::size_t position_;
+    char referenceBase_;
+    char sampleBase_;
 
 public:
-    Mutation(std::string geneName, std::string referenceSequence, std::string patientSequence)
-        : geneName_(std::move(geneName)),
-          referenceSequence_(std::move(referenceSequence)),
-          patientSequence_(std::move(patientSequence)) {}
+    Mutation(std::size_t position, char referenceBase, char sampleBase)
+        : position_(position), referenceBase_(referenceBase), sampleBase_(sampleBase) {}
 
     virtual ~Mutation() = default;
-
-    // Pure virtual methods overridden by derived mutation types (Polymorphism)
-    virtual std::string getMutationCategory() const = 0;
-    virtual int calculateRiskScore() const = 0;
-    virtual std::string getClinicalAssessment() const = 0;
-
-    // Controlled read access (Encapsulation)
-    const std::string& getGeneName() const { return geneName_; }
-    const std::string& getReferenceSequence() const { return referenceSequence_; }
-    const std::string& getPatientSequence() const { return patientSequence_; }
-
-    virtual void displayReport(std::ostream& out) const {
-        out << "  Gene Name           : " << geneName_ << "\n"
-            << "  Mutation Category   : " << getMutationCategory() << "\n"
-            << "  Reference Sequence  : " << referenceSequence_ << "\n"
-            << "  Patient Sequence    : " << patientSequence_ << "\n"
-            << "  Estimated Risk Score: " << calculateRiskScore() << "%\n"
-            << "  Clinical Assessment : " << getClinicalAssessment() << "\n";
-    }
+    virtual void display(std::ostream& output) const = 0;
 };
 
-// ============================================================================
-// Derived Class: MissenseMutation
-// ============================================================================
-class MissenseMutation : public Mutation {
+class SubstitutionMutation : public Mutation {
 public:
     using Mutation::Mutation;
 
-    std::string getMutationCategory() const override {
-        return "Missense Mutation (Single-Nucleotide Substitution)";
-    }
-
-    int calculateRiskScore() const override {
-        return 50;
-    }
-
-    std::string getClinicalAssessment() const override {
-        if (geneName_ == "HBB") {
-            return "Moderate risk (50%): Single-base substitution in HBB may be associated with "
-                   "sickle cell trait or hemoglobin variant; recommend clinical correlation and genetic counseling.";
-        }
-        return "Moderate risk (50%): Single-base substitution alters a codon and may moderately affect "
-               "protein structure or function.";
+    void display(std::ostream& output) const override {
+        output << "Position " << position_ << ": "
+               << referenceBase_ << " -> " << sampleBase_ << '\n';
     }
 };
 
-// ============================================================================
-// Derived Class: NonsenseMutation
-// ============================================================================
-class NonsenseMutation : public Mutation {
-public:
-    using Mutation::Mutation;
-
-    std::string getMutationCategory() const override {
-        return "Nonsense Mutation (Premature Termination Codon)";
-    }
-
-    int calculateRiskScore() const override {
-        return 85;
-    }
-
-    std::string getClinicalAssessment() const override {
-        if (geneName_ == "BRCA1") {
-            return "High risk (85%): Premature stop codon in BRCA1 may yield a truncated protein and "
-                   "increase hereditary breast and ovarian cancer susceptibility; consult a genetic specialist.";
-        }
-        return "High risk (85%): Introduces a premature stop codon (TAA, TAG, or TGA), leading to "
-               "protein truncation and likely loss of normal function.";
-    }
-};
-
-// ============================================================================
-// Derived Class: FrameshiftMutation
-// ============================================================================
-class FrameshiftMutation : public Mutation {
-public:
-    using Mutation::Mutation;
-
-    std::string getMutationCategory() const override {
-        return "Frameshift Mutation (Insertion / Deletion)";
-    }
-
-    int calculateRiskScore() const override {
-        return 95;
-    }
-
-    std::string getClinicalAssessment() const override {
-        if (geneName_ == "CFTR") {
-            return "Critical risk (95%): Sequence length discrepancy in CFTR indicates an insertion or "
-                   "deletion shifting the reading frame, strongly associated with cystic fibrosis risk.";
-        }
-        return "Critical risk (95%): Insertion or deletion shifts the downstream reading frame, "
-               "typically causing severe alteration of the encoded protein.";
-    }
-};
-
-// ============================================================================
-// Utility & Classification Helpers
-// ============================================================================
-namespace SequenceUtils {
-
-std::string toUpperCase(std::string input) {
-    std::transform(input.begin(), input.end(), input.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::toupper(ch));
-    });
-    return input;
-}
-
-bool isValidDnaSequence(const std::string& seq) {
-    if (seq.empty()) {
-        return false;
-    }
-    return std::all_of(seq.begin(), seq.end(), [](unsigned char ch) {
-        return ch == 'A' || ch == 'T' || ch == 'C' || ch == 'G';
-    });
-}
-
-bool containsStopCodon(const std::string& seq) {
-    return seq.find("TAA") != std::string::npos ||
-           seq.find("TAG") != std::string::npos ||
-           seq.find("TGA") != std::string::npos;
-}
-
-} // namespace SequenceUtils
-
-// ============================================================================
-// Analyzer Service Class
-// ============================================================================
 class MutationAnalyzer {
-private:
-    std::vector<std::unique_ptr<Mutation>> analyzedReports_;
-
 public:
-    // Returns true if a mutation was detected and recorded; false if sequence matches reference.
-    bool analyzeAndRecord(const std::string& geneName,
-                          const std::string& rawReferenceSeq,
-                          const std::string& rawPatientSeq) {
-        const std::string normalizedGene = SequenceUtils::toUpperCase(geneName);
-        const std::string refSeq = SequenceUtils::toUpperCase(rawReferenceSeq);
-        const std::string patSeq = SequenceUtils::toUpperCase(rawPatientSeq);
-
-        if (refSeq == patSeq) {
-            return false;
+    std::vector<std::unique_ptr<Mutation>> compare(
+        const DnaSequence& reference,
+        const DnaSequence& sample) const {
+        if (reference.length() != sample.length()) {
+            throw std::invalid_argument(
+                "The reference and sample sequences must have the same length.");
         }
 
-        std::unique_ptr<Mutation> mutationObj;
-
-        if (patSeq.size() != refSeq.size()) {
-            mutationObj = std::make_unique<FrameshiftMutation>(normalizedGene, refSeq, patSeq);
-        } else if (SequenceUtils::containsStopCodon(patSeq)) {
-            mutationObj = std::make_unique<NonsenseMutation>(normalizedGene, refSeq, patSeq);
-        } else {
-            mutationObj = std::make_unique<MissenseMutation>(normalizedGene, refSeq, patSeq);
+        std::vector<std::unique_ptr<Mutation>> differences;
+        for (std::size_t i = 0; i < reference.length(); ++i) {
+            if (reference.getBases()[i] != sample.getBases()[i]) {
+                differences.push_back(std::make_unique<SubstitutionMutation>(
+                    i + 1, reference.getBases()[i], sample.getBases()[i]));
+            }
         }
-
-        analyzedReports_.push_back(std::move(mutationObj));
-        return true;
-    }
-
-    const Mutation* getLatestReport() const {
-        if (analyzedReports_.empty()) {
-            return nullptr;
-        }
-        return analyzedReports_.back().get();
-    }
-
-    bool hasReports() const {
-        return !analyzedReports_.empty();
-    }
-
-    void printAllReports(std::ostream& out) const {
-        if (analyzedReports_.empty()) {
-            out << "\nNo mutation records available.\n";
-            return;
-        }
-
-        out << "\n============================================================\n"
-            << "            SAVED MUTATION ANALYSIS REPORTS (" << analyzedReports_.size() << ")\n"
-            << "============================================================\n";
-
-        for (std::size_t i = 0; i < analyzedReports_.size(); ++i) {
-            out << "\n[Record #" << (i + 1) << "]\n";
-            analyzedReports_[i]->displayReport(out);
-            out << "------------------------------------------------------------\n";
-        }
+        return differences;
     }
 };
 
-// ============================================================================
-// Console Application Layer
-// ============================================================================
 class AnalyzerApplication {
 private:
-    MutationAnalyzer analyzer_;
-
-    static void clearInputStream() {
-        std::cin.clear();
-        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-    }
-
-    static std::string promptValidDna(const std::string& label) {
-        std::string seq;
+    static bool promptText(const std::string& prompt, std::string& value) {
         while (true) {
-            std::cout << label;
-            std::cin >> seq;
-            seq = SequenceUtils::toUpperCase(seq);
-            if (SequenceUtils::isValidDnaSequence(seq)) {
-                return seq;
+            std::cout << prompt;
+            if (!std::getline(std::cin, value)) {
+                return false;
             }
-            std::cout << "Invalid DNA sequence. Use only A, T, C, and G characters.\n";
+            if (!value.empty()) {
+                return true;
+            }
+            std::cout << "Please enter a value.\n";
         }
     }
 
-    void handleAnalyzePatient() {
-        std::string patientName;
-        std::string geneName;
+    static bool promptSequence(const std::string& prompt, std::string& value) {
+        while (true) {
+            std::string input;
+            std::cout << prompt;
+            if (!std::getline(std::cin, input)) {
+                return false;
+            }
 
-        clearInputStream();
-        std::cout << "\nEnter patient name: ";
-        std::getline(std::cin, patientName);
-
-        std::cout << "Enter target gene symbol (e.g., HBB, BRCA1, CFTR): ";
-        std::cin >> geneName;
-
-        const std::string refDna = promptValidDna("Enter reference DNA sequence (A/T/C/G): ");
-        const std::string patDna = promptValidDna("Enter patient DNA sequence   (A/T/C/G): ");
-
-        if (!analyzer_.analyzeAndRecord(geneName, refDna, patDna)) {
-            std::cout << "\nResult for " << patientName
-                      << ": No sequence variation detected. DNA matches the reference sequence.\n";
-            return;
+            try {
+                value = DnaSequence(input).getBases();
+                return true;
+            } catch (const std::invalid_argument& error) {
+                std::cout << error.what() << '\n';
+            }
         }
-
-        const Mutation* latest = analyzer_.getLatestReport();
-        std::cout << "\n============================================================\n"
-                  << "            DIAGNOSTIC SCREENING REPORT\n"
-                  << "============================================================\n"
-                  << "  Patient Name        : " << patientName << "\n";
-        if (latest != nullptr) {
-            latest->displayReport(std::cout);
-        }
-        std::cout << "============================================================\n";
     }
 
 public:
-    void run() {
-        int choice = 0;
+    void run() const {
+        std::cout << "GeneGuard - DNA Sequence Comparator\n"
+                  << "Educational use only; this program does not assess disease risk.\n\n";
 
+        std::string gene;
+        if (!promptText("Gene symbol (label only, e.g. HBB): ", gene)) {
+            return;
+        }
+
+        std::string referenceText;
+        if (!promptSequence("Reference DNA sequence: ", referenceText)) {
+            return;
+        }
+        const DnaSequence reference(referenceText);
+
+        std::string sampleText;
         while (true) {
-            std::cout << "\n============================================================\n"
-                      << "       GENETIC DISEASE & MUTATION ANALYZER (OOP)\n"
-                      << "============================================================\n"
-                      << "  1. Analyze Patient DNA Sequence\n"
-                      << "  2. View All Saved Reports\n"
-                      << "  3. Exit\n"
-                      << "------------------------------------------------------------\n"
-                      << "Enter your choice (1-3): ";
-
-            if (!(std::cin >> choice)) {
-                std::cout << "Invalid input. Please enter a number between 1 and 3.\n";
-                clearInputStream();
-                continue;
+            if (!promptSequence("Sample DNA sequence: ", sampleText)) {
+                return;
             }
+            if (sampleText.length() == reference.length()) {
+                break;
+            }
+            std::cout << "Sequences must have the same length ("
+                      << reference.length() << " bases). Please try again.\n";
+        }
+        const DnaSequence sample(sampleText);
 
-            switch (choice) {
-                case 1:
-                    handleAnalyzePatient();
-                    break;
-                case 2:
-                    analyzer_.printAllReports(std::cout);
-                    break;
-                case 3:
-                    std::cout << "\nExiting application. Goodbye.\n";
-                    return;
-                default:
-                    std::cout << "Invalid option. Please select 1, 2, or 3.\n";
-                    break;
+        const MutationAnalyzer analyzer;
+        const std::vector<std::unique_ptr<Mutation>> differences =
+            analyzer.compare(reference, sample);
+
+        std::cout << "\nComparison for " << gene << ":\n";
+        if (differences.empty()) {
+            std::cout << "No differences found in the sequences provided.\n";
+        } else {
+            std::cout << differences.size() << " base difference(s) found:\n";
+            for (const auto& difference : differences) {
+                difference->display(std::cout);
             }
         }
+
+        std::cout << "\nA sequence difference alone does not show whether it affects health.\n"
+                  << "This educational comparison is not a diagnosis or medical advice.\n";
     }
 };
 
 int main() {
-    AnalyzerApplication app;
+    const AnalyzerApplication app;
     app.run();
     return 0;
 }
